@@ -1,6 +1,7 @@
 // MiniThemeSwitch — 极简的浅色/深色自动切换（常驻托盘，单个 exe，几十 KB）
 // 编译：csc /target:winexe /optimize+ /codepage:65001 /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll Program.cs
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -577,7 +578,15 @@ namespace MiniThemeSwitch
 
             _menu = new ContextMenuStrip();
             _menu.ShowImageMargin = false;
-            _menu.Opening += delegate { BuildMenu(); };
+            _menu.Opening += delegate(object sender, CancelEventArgs e)
+            {
+                BuildMenu();
+                // WinForms 在触发 Opening 之前就把 Cancel 预设为「菜单里没有可见项」
+                // （DisplayedItems.Count == 0），而菜单项正是在这里才填进去的。
+                // 不显式清掉的话，进程启动后的第一次右键会因 Cancel=true 被直接丢弃，
+                // 表现为第一次右键无反应、第二次才弹出菜单。
+                e.Cancel = false;
+            };
 
             _tray = new NotifyIcon();
             _tray.ContextMenuStrip = _menu;
