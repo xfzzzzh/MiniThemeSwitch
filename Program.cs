@@ -2,6 +2,7 @@
 // 编译：csc /target:winexe /optimize+ /codepage:65001 /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll Program.cs
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -15,12 +16,17 @@ namespace MiniThemeSwitch
 {
     internal static class Log
     {
+        public static string FilePath
+        {
+            get { return Path.Combine(Settings.FolderPath, "app.log"); }
+        }
+
         public static void Write(string message)
         {
             try
             {
                 Directory.CreateDirectory(Settings.FolderPath);
-                string path = Path.Combine(Settings.FolderPath, "app.log");
+                string path = FilePath;
                 FileInfo fi = new FileInfo(path);
                 if (fi.Exists && fi.Length > 200 * 1024)
                     File.Delete(path);
@@ -546,6 +552,216 @@ namespace MiniThemeSwitch
         }
     }
 
+    /// <summary>用系统默认方式打开 URL / 文件夹 / 文件，失败只记日志不弹异常。</summary>
+    internal static class Shell
+    {
+        public static bool OpenUrl(string url)
+        {
+            try
+            {
+                Process.Start(url);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("open url failed: " + url + " : " + ex.Message);
+                return false;
+            }
+        }
+
+        public static bool OpenFolder(string folder)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Process.Start("explorer.exe", "\"" + folder + "\"");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("open folder failed: " + folder + " : " + ex.Message);
+                return false;
+            }
+        }
+
+        public static bool OpenFile(string path)
+        {
+            try
+            {
+                Process.Start(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("open file failed: " + path + " : " + ex.Message);
+                return false;
+            }
+        }
+    }
+
+    internal sealed class AboutForm : Form
+    {
+        public AboutForm()
+        {
+            Text = "关于 MiniThemeSwitch";
+            Font = new Font("Segoe UI", 9F);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Padding = new Padding(18, 14, 18, 14);
+
+            TableLayoutPanel grid = new TableLayoutPanel();
+            grid.AutoSize = true;
+            grid.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            grid.Dock = DockStyle.Fill;
+            grid.ColumnCount = 3;
+            grid.RowCount = 8;
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320F));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 8; i++)
+                grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            Label title = new Label();
+            title.Text = "MiniThemeSwitch";
+            title.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+            title.AutoSize = true;
+            title.Margin = new Padding(3, 0, 3, 2);
+            grid.Controls.Add(title, 0, 0);
+            grid.SetColumnSpan(title, 3);
+
+            Label version = new Label();
+            version.Text = "版本 " + Application.ProductVersion;
+            version.AutoSize = true;
+            version.ForeColor = SystemColors.GrayText;
+            version.Margin = new Padding(3, 0, 3, 4);
+            grid.Controls.Add(version, 0, 1);
+            grid.SetColumnSpan(version, 3);
+
+            Label intro = new Label();
+            intro.Text = "44 KB 的 Windows 浅色/深色自动切换工具：常驻托盘，按两个时间点切换系统主题。";
+            intro.AutoSize = true;
+            intro.Margin = new Padding(3, 2, 3, 2);
+            grid.Controls.Add(intro, 0, 2);
+            grid.SetColumnSpan(intro, 3);
+
+            LinkLabel repo = new LinkLabel();
+            repo.Text = "https://github.com/xfzzzzh/MiniThemeSwitch";
+            repo.AutoSize = true;
+            repo.Margin = new Padding(3, 2, 3, 10);
+            repo.LinkClicked += delegate
+            {
+                if (!Shell.OpenUrl(repo.Text))
+                    MessageBox.Show(this, "打开仓库地址失败：\n" + repo.Text, "MiniThemeSwitch",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            grid.Controls.Add(repo, 0, 3);
+            grid.SetColumnSpan(repo, 3);
+
+            Label configLabel = new Label();
+            configLabel.Text = "配置文件";
+            configLabel.AutoSize = true;
+            configLabel.Anchor = AnchorStyles.Left;
+            configLabel.Margin = new Padding(3, 6, 12, 6);
+            grid.Controls.Add(configLabel, 0, 4);
+            grid.Controls.Add(MakePathBox(Settings.ConfigPath), 1, 4);
+
+            Button folderButton = MakeButton("打开文件夹");
+            folderButton.Margin = new Padding(8, 3, 0, 3);
+            folderButton.Click += delegate
+            {
+                if (!Shell.OpenFolder(Settings.FolderPath))
+                    MessageBox.Show(this, "打开配置目录失败：\n" + Settings.FolderPath, "MiniThemeSwitch",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            grid.Controls.Add(folderButton, 2, 4);
+
+            Label logLabel = new Label();
+            logLabel.Text = "日志文件";
+            logLabel.AutoSize = true;
+            logLabel.Anchor = AnchorStyles.Left;
+            logLabel.Margin = new Padding(3, 6, 12, 6);
+            grid.Controls.Add(logLabel, 0, 5);
+            grid.Controls.Add(MakePathBox(Log.FilePath), 1, 5);
+
+            Button logButton = MakeButton("打开日志");
+            logButton.Margin = new Padding(8, 3, 0, 3);
+            logButton.Click += delegate
+            {
+                string path = Log.FilePath;
+                if (!File.Exists(path))
+                {
+                    MessageBox.Show(this, "日志文件还没有生成：\n" + path + "\n\n程序运行一次后会自动创建。",
+                        "MiniThemeSwitch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (!Shell.OpenFile(path))
+                    MessageBox.Show(this, "打开日志文件失败：\n" + path, "MiniThemeSwitch",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            grid.Controls.Add(logButton, 2, 5);
+
+            Label hint = new Label();
+            hint.Text = "配置和日志都保存在 %APPDATA%\\MiniThemeSwitch 目录下。";
+            hint.AutoSize = true;
+            hint.ForeColor = SystemColors.GrayText;
+            hint.Margin = new Padding(3, 10, 3, 6);
+            grid.Controls.Add(hint, 0, 6);
+            grid.SetColumnSpan(hint, 3);
+
+            Button okButton = MakeButton("确定");
+            okButton.MinimumSize = new Size(88, 32);
+            okButton.DialogResult = DialogResult.OK;
+            okButton.Margin = new Padding(8, 4, 0, 0);
+
+            FlowLayoutPanel buttons = new FlowLayoutPanel();
+            buttons.AutoSize = true;
+            buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            buttons.FlowDirection = FlowDirection.RightToLeft;
+            buttons.Dock = DockStyle.Fill;
+            buttons.Margin = new Padding(0, 8, 0, 0);
+            buttons.Controls.Add(okButton);
+            grid.Controls.Add(buttons, 0, 7);
+            grid.SetColumnSpan(buttons, 3);
+
+            Controls.Add(grid);
+
+            AcceptButton = okButton;
+            CancelButton = okButton;
+        }
+
+        private static TextBox MakePathBox(string path)
+        {
+            TextBox box = new TextBox();
+            box.Text = path;
+            box.ReadOnly = true;
+            box.BorderStyle = BorderStyle.FixedSingle;
+            box.BackColor = SystemColors.Window;
+            box.TabStop = true;
+            box.Width = 300;
+            box.Margin = new Padding(3, 4, 8, 4);
+            return box;
+        }
+
+        private static Button MakeButton(string text)
+        {
+            Button button = new Button();
+            button.Text = text;
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.MinimumSize = new Size(88, 30);
+            button.Padding = new Padding(6, 0, 6, 0);
+            button.Margin = new Padding(4, 3, 0, 3);
+            return button;
+        }
+    }
+
     internal sealed class TrayContext : ApplicationContext
     {
         private readonly Settings _settings;
@@ -749,6 +965,10 @@ namespace MiniThemeSwitch
 
             _menu.Items.Add(new ToolStripSeparator());
 
+            ToolStripMenuItem aboutItem = new ToolStripMenuItem("关于...");
+            aboutItem.Click += delegate { ShowAbout(); };
+            _menu.Items.Add(aboutItem);
+
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出");
             exitItem.Click += delegate { ExitApp(); };
             _menu.Items.Add(exitItem);
@@ -852,6 +1072,14 @@ namespace MiniThemeSwitch
                 Autostart.Sync(_settings.Autostart);
                 _manualActive = false;
                 Tick();
+            }
+        }
+
+        private void ShowAbout()
+        {
+            using (AboutForm form = new AboutForm())
+            {
+                form.ShowDialog();
             }
         }
 
