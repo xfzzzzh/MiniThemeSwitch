@@ -34,8 +34,7 @@
 | --- | --- |
 | 立即切换为浅色 / 深色 | 手动切一次，到下一个时间点自动恢复自动模式 |
 | 暂停自动切换 | 临时停止自动切换（状态会保存） |
-| 开机自动启动 | 勾选后写入 `HKCU\...\CurrentVersion\Run` |
-| 设置时间… | 修改两个时间点 |
+| 设置时间… | 修改两个时间点、开关开机自动启动（写入 `HKCU\...\CurrentVersion\Run`） |
 | 修复任务栏颜色（强制刷新） | 副屏任务栏没跟着变色时点一下 |
 | 退出 | 退出程序（不再自动切换） |
 
@@ -61,7 +60,7 @@ Windows 的副屏任务栏（`Shell_SecondaryTrayWnd`）经常不响应主题广
 
 - 配置：`%APPDATA%\MiniThemeSwitch\settings.ini`
 - 日志：`%APPDATA%\MiniThemeSwitch\app.log`
-- 卸载：托盘菜单 → 退出；删掉 exe 和 `%APPDATA%\MiniThemeSwitch`；再取消自启（菜单里取消勾选，或删除 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `MiniThemeSwitch`）
+- 卸载：托盘菜单 → 退出；删掉 exe 和 `%APPDATA%\MiniThemeSwitch`；再取消自启（设置窗口里取消勾选「开机自动启动」，或删除 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `MiniThemeSwitch`）
 
 ## 编译
 

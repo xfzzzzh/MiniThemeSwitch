@@ -736,11 +736,6 @@ namespace MiniThemeSwitch
             pauseItem.Click += delegate { TogglePause(); };
             _menu.Items.Add(pauseItem);
 
-            ToolStripMenuItem autostartItem = new ToolStripMenuItem("开机自动启动");
-            autostartItem.Checked = _settings.Autostart;
-            autostartItem.Click += delegate { ToggleAutostart(); };
-            _menu.Items.Add(autostartItem);
-
             ToolStripMenuItem settingsItem = new ToolStripMenuItem("设置时间...");
             settingsItem.Click += delegate { ShowSettings(); };
             _menu.Items.Add(settingsItem);
@@ -841,13 +836,6 @@ namespace MiniThemeSwitch
             _settings.Paused = _paused;
             _settings.Save();
             Tick();
-        }
-
-        private void ToggleAutostart()
-        {
-            _settings.Autostart = !_settings.Autostart;
-            Autostart.Sync(_settings.Autostart);
-            _settings.Save();
         }
 
         private void ShowSettings()
