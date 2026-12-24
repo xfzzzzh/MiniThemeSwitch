@@ -1,0 +1,17 @@
+[package]
+name = "minithemeswitch-rs"
+version = "1.0.2"
+edition = "2024"
+description = "Rust native Win32 rewrite of MiniThemeSwitch"
+
+[dependencies]
+chrono = "0.4.46"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_Graphics_Gdi", "Win32_System_SystemServices", "Win32_System_SystemInformation", "Win32_Globalization"] }
+winreg = "0.56.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+panic = "abort"
+strip = true

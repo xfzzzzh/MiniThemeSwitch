@@ -1,5 +1,7 @@
 # MiniThemeSwitch
 
+> **Rust 原生重写实验版**：见 [rust/README.md](rust/README.md)。本机的安装、开机自启和快捷方式已切换到 Rust 版；原 .NET v1.0.2 保留可回退。
+
 [![release](https://img.shields.io/github/v/release/xf969038976/MiniThemeSwitch)](https://github.com/xf969038976/MiniThemeSwitch/releases/latest)
 
 一个 **44 KB** 的 Windows 浅色/深色自动切换小工具：常驻托盘，按两个时间点切换系统主题，支持开机自启。
