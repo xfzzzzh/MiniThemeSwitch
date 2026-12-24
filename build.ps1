@@ -3,6 +3,10 @@ param([string]$TargetDir = "")
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (-not (Test-Path (Join-Path $cargoBin "cargo.exe"))) {
+    $cargoCommand = Get-Command cargo.exe -ErrorAction SilentlyContinue
+    if ($cargoCommand) { $cargoBin = Split-Path $cargoCommand.Source -Parent }
+}
 $cargo = Join-Path $cargoBin "cargo.exe"
 $rustc = Join-Path $cargoBin "rustc.exe"
 if (-not (Test-Path $cargo)) { throw "cargo not found: $cargo" }
@@ -10,9 +14,17 @@ if (-not (Test-Path $cargo)) { throw "cargo not found: $cargo" }
 $sysroot = (& $rustc --print sysroot).Trim()
 $sysrootBin = Join-Path $sysroot "bin"
 $selfContained = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained"
-$tools = Join-Path $env:USERPROFILE ".rust-tools"
+$tools = if ($env:MTS_RUST_TOOLS) { $env:MTS_RUST_TOOLS } else { Join-Path $env:USERPROFILE ".rust-tools" }
 $binutils = Join-Path $tools "msys2-binutils\mingw64\bin"
 $gitUcrt = "D:\Software\Git\ucrt64\bin"
+if (-not (Test-Path $gitUcrt)) {
+    $gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
+    if ($gitCommand) {
+        $gitRoot = Split-Path (Split-Path $gitCommand.Source -Parent) -Parent
+        $candidate = Join-Path $gitRoot "ucrt64\bin"
+        if (Test-Path $candidate) { $gitUcrt = $candidate }
+    }
+}
 
 $realDlltool = Join-Path $selfContained "dlltool.exe"
 $realAs = Join-Path $binutils "as.exe"
@@ -49,20 +61,19 @@ $resourceObject = Join-Path $TargetDir "app.res.o"
 & $windres -O coff -i (Join-Path $root "app.rc") -o $resourceObject
 if ($LASTEXITCODE -ne 0) { throw "windres failed" }
 
-$env:RUSTFLAGS = "-C dlltool=$wrapper"
+$env:RUSTFLAGS = "-C dlltool=$wrapper -C link-self-contained=yes -C link-arg=$resourceObject"
 
 Push-Location $root
 try {
-    # link-arg is applied to the final binary only (not build scripts).
-    # Passing a custom link arg makes rustc drop its implicit self-contained
-    # mode, so request it explicitly to keep the MinGW CRT search paths.
-    & $cargo rustc --release -- "-C" "link-arg=$resourceObject" "-C" "link-self-contained=yes"
-    if ($LASTEXITCODE -ne 0) { throw "cargo rustc failed" }
+    # A custom link-arg makes rustc drop its implicit self-contained mode, so
+    # request it explicitly to keep the MinGW CRT search paths.
+    & $cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
     $exe = Join-Path $TargetDir "release\minithemeswitch-rs.exe"
-    $dist = Join-Path (Split-Path $root -Parent) "dist"
+    $dist = Join-Path $root "dist"
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
-    $out = Join-Path $dist "MiniThemeSwitch-v1.0.2-rust.exe"
+    $out = Join-Path $dist "MiniThemeSwitch-v2.0.0.exe"
     Copy-Item -LiteralPath $exe -Destination $out -Force
     Write-Host "Built: $out"
 } finally {

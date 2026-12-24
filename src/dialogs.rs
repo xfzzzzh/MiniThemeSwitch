@@ -215,7 +215,13 @@ fn settings_template() -> DialogTemplate {
 fn about_template() -> DialogTemplate {
     let items = vec![
         label(14, 12, 250, 16, "MiniThemeSwitch"),
-        label(14, 30, 250, 12, "版本 1.0.2（Rust 原生重写版）"),
+        label(
+            14,
+            30,
+            250,
+            12,
+            concat!("版本 ", env!("CARGO_PKG_VERSION"), "（Rust 原生重写版）"),
+        ),
         label(
             14,
             48,
