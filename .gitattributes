@@ -1,0 +1,4 @@
+# Help GitHub Linguist classify the Rust sources correctly after the rewrite.
+*.rs linguist-language=Rust
+*.ps1 linguist-language=PowerShell
+Cargo.lock linguist-generated=true
