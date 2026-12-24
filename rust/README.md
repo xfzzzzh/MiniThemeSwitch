@@ -10,6 +10,7 @@
 - 跨午夜时间、两个时间相同则不切换、手动切换后到点恢复
 - 设置窗口（原生 Win32 对话框 + 日期时间选择控件）
 - 关于窗口（版本、仓库链接、配置/日志路径、打开文件夹/日志按钮）
+- 嵌入原版 `app.ico` 与 1.0.2.0 版本信息（`app.rc`，由 `build.ps1` 调用 `windres` 编译）
 - 开机自启：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 - 单实例：与 C# 版共用 `Local\MiniThemeSwitch.SingleInstance` 和 `Local\MiniThemeSwitch.Show`，第二个实例会让第一个实例弹出设置
 - 配置/日志格式和路径与 C# 版一致：`%APPDATA%\MiniThemeSwitch\settings.ini`、`app.log`
@@ -52,5 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 脚本会使用 `%USERPROFILE%\.rust-tools\msys2-binutils` 里的 `as.exe`，生成 `dist\MiniThemeSwitch-v1.0.2-rust.exe`。
+
+请用这个脚本构建；直接 `cargo build` 不会经过 `windres` 嵌入 `app.rc` 里的图标和版本信息。
 
 `tools\dlltool_wrapper.rs` 是因为本机 Rust 自带的 GNU dlltool 在 rustc 传入 `--temp-prefix <dll>:` 时无法正常创建临时文件，同时默认找不到 `as.exe`。包装器只做两件事：去掉 `--temp-prefix` 参数，并向 dlltool 传入 `-S <as.exe>`。另外把构建输出目录设到较短的 `D:\mts-rust-target`，避免 Windows 260 字符路径限制。

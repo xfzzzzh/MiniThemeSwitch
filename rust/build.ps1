@@ -39,14 +39,25 @@ if (-not $TargetDir) {
 
 $env:MTS_REAL_DLLTOOL = $realDlltool
 $env:MTS_REAL_AS = $realAs
-$env:RUSTFLAGS = "-C dlltool=$wrapper"
 $env:CARGO_TARGET_DIR = $TargetDir
 $env:Path = @($cargoBin, $sysrootBin, $selfContained, $binutils, $gitUcrt, $env:Path) -join ";"
 
+$windres = Join-Path $binutils "windres.exe"
+if (-not (Test-Path $windres)) { throw "windres.exe not found: $windres" }
+New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+$resourceObject = Join-Path $TargetDir "app.res.o"
+& $windres -O coff -i (Join-Path $root "app.rc") -o $resourceObject
+if ($LASTEXITCODE -ne 0) { throw "windres failed" }
+
+$env:RUSTFLAGS = "-C dlltool=$wrapper"
+
 Push-Location $root
 try {
-    & $cargo build --release
-    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    # link-arg is applied to the final binary only (not build scripts).
+    # Passing a custom link arg makes rustc drop its implicit self-contained
+    # mode, so request it explicitly to keep the MinGW CRT search paths.
+    & $cargo rustc --release -- "-C" "link-arg=$resourceObject" "-C" "link-self-contained=yes"
+    if ($LASTEXITCODE -ne 0) { throw "cargo rustc failed" }
 
     $exe = Join-Path $TargetDir "release\minithemeswitch-rs.exe"
     $dist = Join-Path (Split-Path $root -Parent) "dist"
