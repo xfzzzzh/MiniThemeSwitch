@@ -27,13 +27,12 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, IDYES, KillTimer,
-    MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO, MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_SEPARATOR,
-    MF_STRING, MSG, MessageBoxW, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, PostMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
-    TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, TranslateMessage, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_NULL, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE,
-    WNDCLASSEXW, WTS_SESSION_UNLOCK,
+    DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW, KillTimer, MF_CHECKED,
+    MF_DISABLED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC,
+    PBT_APMRESUMESUSPEND, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
+    SetForegroundWindow, SetTimer, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx,
+    TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_NULL, WM_POWERBROADCAST,
+    WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WTS_SESSION_UNLOCK,
 };
 
 const TRAY_ID: u32 = 1;
@@ -45,11 +44,12 @@ const TIMER_TICK: usize = 1;
 
 const IDM_LIGHT: u32 = 1001;
 const IDM_DARK: u32 = 1002;
-const IDM_PAUSE: u32 = 1003;
+const IDM_AUTO_SWITCH: u32 = 1003;
 const IDM_SETTINGS: u32 = 1004;
 const IDM_FIX: u32 = 1005;
 const IDM_ABOUT: u32 = 1006;
 const IDM_EXIT: u32 = 1007;
+const IDM_AUTOSTART: u32 = 1008;
 
 const SINGLE_INSTANCE_MUTEX: &str = r"Local\MiniThemeSwitch.SingleInstance";
 const SHOW_EVENT: &str = r"Local\MiniThemeSwitch.Show";
@@ -126,7 +126,7 @@ impl App {
         let current = theme::read_current();
         let mode = mode_name(current);
         let mut text = if self.settings.paused {
-            format!("MiniThemeSwitch - 已暂停（{mode}）")
+            format!("MiniThemeSwitch - 自动切换已关闭（{mode}）")
         } else {
             format!(
                 "MiniThemeSwitch - {} | 浅 {} / 深 {}",
@@ -193,9 +193,10 @@ impl App {
     fn state_text(&self) -> String {
         let current = theme::read_current();
         let mut text = format!("当前：{}", mode_name(current));
-        if self.settings.paused {
-            text.push_str("（已暂停自动切换）");
-        } else if self.manual_active && Local::now().naive_local() < self.manual_until {
+        if !self.settings.paused
+            && self.manual_active
+            && Local::now().naive_local() < self.manual_until
+        {
             text.push_str("（手动切换，到点恢复自动）");
         }
         text
@@ -216,20 +217,29 @@ impl App {
 
         let summary = self.settings.summary();
         let state = self.state_text();
+        let next_switch = self.settings.next_switch_text(Local::now().naive_local());
         self.add_menu_item(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, &summary);
         self.add_menu_item(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, &state);
+        self.add_menu_item(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, &next_switch);
         unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
         self.add_menu_item(menu, MF_STRING, IDM_LIGHT, "立即切换为浅色");
         self.add_menu_item(menu, MF_STRING, IDM_DARK, "立即切换为深色");
         unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
-        let pause_flags = if self.settings.paused {
+        let auto_switch_flags = if self.settings.paused {
+            MF_STRING
+        } else {
+            MF_STRING | MF_CHECKED
+        };
+        let autostart_flags = if self.settings.autostart {
             MF_STRING | MF_CHECKED
         } else {
             MF_STRING
         };
-        self.add_menu_item(menu, pause_flags, IDM_PAUSE, "暂停自动切换");
+        self.add_menu_item(menu, auto_switch_flags, IDM_AUTO_SWITCH, "开启自动切换");
+        self.add_menu_item(menu, autostart_flags, IDM_AUTOSTART, "开机自动启动");
+        unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
         self.add_menu_item(menu, MF_STRING, IDM_SETTINGS, "设置时间...");
-        self.add_menu_item(menu, MF_STRING, IDM_FIX, "修复任务栏颜色（强制刷新）");
+        self.add_menu_item(menu, MF_STRING, IDM_FIX, "强制刷新");
         unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
         self.add_menu_item(menu, MF_STRING, IDM_ABOUT, "关于...");
         self.add_menu_item(menu, MF_STRING, IDM_EXIT, "退出");
@@ -281,10 +291,16 @@ impl App {
         self.refresh_tray();
     }
 
-    fn toggle_pause(&mut self) {
+    fn toggle_auto_switch(&mut self) {
         self.settings.paused = !self.settings.paused;
         self.settings.save();
         self.tick();
+    }
+
+    fn toggle_autostart(&mut self) {
+        self.settings.autostart = !self.settings.autostart;
+        autostart::sync(self.settings.autostart);
+        self.settings.save();
     }
 
     fn start(&mut self, first_run: bool) {
@@ -369,20 +385,6 @@ fn show_about_dialog(hwnd: HWND) {
 }
 
 fn exit_app(hwnd: HWND) {
-    let text_w = wide("退出后就不再自动切换主题了。\n下次登录仍会自动启动，确定现在退出吗？");
-    let caption_w = wide("MiniThemeSwitch");
-    let answer = unsafe {
-        MessageBoxW(
-            hwnd,
-            text_w.as_ptr(),
-            caption_w.as_ptr(),
-            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2,
-        )
-    };
-    if answer != IDYES {
-        return;
-    }
-
     logging::write("exit requested from tray menu");
     with_app(|app| {
         app.exiting = true;
@@ -398,7 +400,8 @@ fn handle_menu_command(hwnd: HWND, id: u32) {
     match id {
         IDM_LIGHT => with_app(|app| app.switch_manual(true)),
         IDM_DARK => with_app(|app| app.switch_manual(false)),
-        IDM_PAUSE => with_app(|app| app.toggle_pause()),
+        IDM_AUTO_SWITCH => with_app(|app| app.toggle_auto_switch()),
+        IDM_AUTOSTART => with_app(|app| app.toggle_autostart()),
         IDM_SETTINGS => show_settings_dialog(hwnd),
         IDM_FIX => {
             thread::spawn(theme::force_refresh);

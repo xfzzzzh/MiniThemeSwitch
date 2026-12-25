@@ -7,17 +7,16 @@ use std::slice;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
-    BST_CHECKED, DTM_GETSYSTEMTIME, DTM_SETFORMATW, DTM_SETSYSTEMTIME, DTS_TIMEFORMAT, DTS_UPDOWN,
-    ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx,
+    DTM_GETSYSTEMTIME, DTM_SETFORMATW, DTM_SETSYSTEMTIME, DTN_DATETIMECHANGE, DTS_TIMEFORMAT,
+    DTS_UPDOWN, ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, NMHDR,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DLGITEMTEMPLATE,
-    DLGTEMPLATE, DS_CENTER, DS_MODALFRAME, DS_SETFONT, DialogBoxIndirectParamW, ES_AUTOHSCROLL,
-    ES_READONLY, GetDlgItem, IDCANCEL, IDOK, MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING,
-    MB_OK, MessageBoxW, SW_SHOWNORMAL, SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND,
-    WM_INITDIALOG, WS_BORDER, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU,
-    WS_TABSTOP, WS_VISIBLE,
+    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DLGITEMTEMPLATE, DLGTEMPLATE, DS_CENTER, DS_MODALFRAME,
+    DS_SETFONT, DialogBoxIndirectParamW, ES_AUTOHSCROLL, ES_READONLY, GetDlgItem, IDCANCEL, IDOK,
+    MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MessageBoxW, SW_SHOWNORMAL,
+    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_INITDIALOG, WM_NOTIFY, WS_BORDER,
+    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 
 use crate::logging;
@@ -26,7 +25,7 @@ use crate::util::wide;
 
 const IDC_LIGHT_PICKER: i32 = 101;
 const IDC_DARK_PICKER: i32 = 102;
-const IDC_AUTOSTART: i32 = 103;
+const IDC_NEXT_SWITCH: i32 = 104;
 const IDC_CFG_PATH: i32 = 201;
 const IDC_LOG_PATH: i32 = 202;
 const IDC_OPEN_FOLDER: i32 = 203;
@@ -194,34 +193,27 @@ fn settings_template() -> DialogTemplate {
             class: DialogClass::Text("SysDateTimePick32"),
             text: "",
         },
-        label(13, 41, 185, 10, "到点自动切换；两个时间相同则不切换。"),
         DialogItem {
-            style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX as u32,
+            style: WS_CHILD | WS_VISIBLE,
             ex_style: 0,
             x: 13,
-            y: 54,
+            y: 41,
             cx: 185,
-            cy: 14,
-            id: IDC_AUTOSTART as u16,
-            class: DialogClass::Atom(CLASS_BUTTON),
-            text: "开机自动启动（登录后常驻托盘）",
+            cy: 10,
+            id: IDC_NEXT_SWITCH as u16,
+            class: DialogClass::Atom(CLASS_STATIC),
+            text: "",
         },
-        button(66, 76, 72, 16, IDOK, "保存并生效", true),
-        button(145, 76, 45, 16, IDCANCEL, "取消", false),
+        button(66, 58, 72, 16, IDOK, "保存并生效", true),
+        button(145, 58, 45, 16, IDCANCEL, "取消", false),
     ];
-    build_dialog("MiniThemeSwitch 设置", 205, 101, &items)
+    build_dialog("MiniThemeSwitch 设置", 205, 84, &items)
 }
 
 fn about_template() -> DialogTemplate {
     let items = vec![
         label(14, 6, 250, 16, "MiniThemeSwitch"),
-        label(
-            14,
-            24,
-            250,
-            12,
-            concat!("版本 ", env!("CARGO_PKG_VERSION"), "（Rust 原生重写版）"),
-        ),
+        label(14, 24, 250, 12, concat!("版本 ", env!("CARGO_PKG_VERSION"))),
         label(
             14,
             39,
@@ -288,7 +280,7 @@ fn about_template() -> DialogTemplate {
 struct SettingsDlgState {
     light: HWND,
     dark: HWND,
-    autostart: HWND,
+    preview: HWND,
     original: Settings,
     result: Option<Settings>,
 }
@@ -321,6 +313,17 @@ fn get_settings_state() -> *mut SettingsDlgState {
     SETTINGS_DLG.with(|c| c.get()) as *mut SettingsDlgState
 }
 
+fn update_next_switch_preview(state: &SettingsDlgState) {
+    let mut preview = state.original;
+    preview.light = picker_minutes(state.light).unwrap_or(state.original.light);
+    preview.dark = picker_minutes(state.dark).unwrap_or(state.original.dark);
+    let text = preview.next_switch_text(Settings::now());
+    let text_w = wide(&text);
+    unsafe {
+        SetWindowTextW(state.preview, text_w.as_ptr());
+    }
+}
+
 unsafe extern "system" fn settings_dlg_proc(
     hwnd: HWND,
     msg: u32,
@@ -334,12 +337,10 @@ unsafe extern "system" fn settings_dlg_proc(
                 let state = &mut *get_settings_state();
                 state.light = GetDlgItem(hwnd, IDC_LIGHT_PICKER);
                 state.dark = GetDlgItem(hwnd, IDC_DARK_PICKER);
-                state.autostart = GetDlgItem(hwnd, IDC_AUTOSTART);
+                state.preview = GetDlgItem(hwnd, IDC_NEXT_SWITCH);
                 set_picker_time(state.light, state.original.light);
                 set_picker_time(state.dark, state.original.dark);
-                if state.original.autostart {
-                    SendMessageW(state.autostart, BM_SETCHECK, BST_CHECKED as WPARAM, 0);
-                }
+                update_next_switch_preview(state);
                 1
             }
             WM_COMMAND => {
@@ -349,12 +350,10 @@ unsafe extern "system" fn settings_dlg_proc(
                     if let (Some(light), Some(dark)) =
                         (picker_minutes(state.light), picker_minutes(state.dark))
                     {
-                        let autostart = SendMessageW(state.autostart, BM_GETCHECK, 0, 0)
-                            == BST_CHECKED as LRESULT;
                         state.result = Some(Settings {
                             light,
                             dark,
-                            autostart,
+                            autostart: state.original.autostart,
                             paused: state.original.paused,
                         });
                         windows_sys::Win32::UI::WindowsAndMessaging::EndDialog(hwnd, 1);
@@ -366,6 +365,13 @@ unsafe extern "system" fn settings_dlg_proc(
                 } else {
                     0
                 }
+            }
+            WM_NOTIFY => {
+                let header = lparam as *const NMHDR;
+                if !header.is_null() && (*header).code == DTN_DATETIMECHANGE {
+                    update_next_switch_preview(&*get_settings_state());
+                }
+                0
             }
             WM_CLOSE => {
                 windows_sys::Win32::UI::WindowsAndMessaging::EndDialog(hwnd, 0);
@@ -391,7 +397,7 @@ pub fn show_settings(parent: HWND, current: Settings) -> Option<Settings> {
     let mut state = Box::new(SettingsDlgState {
         light: ptr::null_mut(),
         dark: ptr::null_mut(),
-        autostart: ptr::null_mut(),
+        preview: ptr::null_mut(),
         original: current,
         result: None,
     });

@@ -110,6 +110,31 @@ impl Settings {
         )
     }
 
+    /// One-line preview of the next scheduled change, for the tray menu and
+    /// the settings dialog.
+    pub fn next_switch_text(&self, now: NaiveDateTime) -> String {
+        if self.paused {
+            return "下次切换：自动切换已关闭".to_string();
+        }
+        if self.light == self.dark {
+            return "下次切换：两个时间相同，不自动切换".to_string();
+        }
+
+        let next = self.next_boundary(now);
+        let minutes = (next.time().hour() * 60 + next.time().minute()) as u16;
+        let target = if minutes == self.light {
+            "浅色"
+        } else {
+            "深色"
+        };
+        let day = if next.date() == now.date() {
+            "今天"
+        } else {
+            "明天"
+        };
+        format!("下次切换：{} {} → {}", day, format_hhmm(minutes), target)
+    }
+
     fn boundary_seconds(&self) -> [u32; 2] {
         [self.light as u32 * 60, self.dark as u32 * 60]
     }
@@ -203,6 +228,25 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(s.desired(at(12, 0)), None);
+        assert_eq!(
+            s.next_switch_text(at(12, 0)),
+            "下次切换：两个时间相同，不自动切换"
+        );
+    }
+
+    #[test]
+    fn next_switch_preview() {
+        let s = Settings::default();
+        assert_eq!(s.next_switch_text(at(12, 0)), "下次切换：今天 18:00 → 深色");
+        assert_eq!(s.next_switch_text(at(19, 0)), "下次切换：明天 07:00 → 浅色");
+        let paused = Settings {
+            paused: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            paused.next_switch_text(at(12, 0)),
+            "下次切换：自动切换已关闭"
+        );
     }
 
     #[test]
