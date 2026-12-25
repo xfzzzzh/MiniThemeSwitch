@@ -105,7 +105,7 @@ fn build_dialog(title: &str, width: i16, height: i16, items: &[DialogItem]) -> D
     append_u16(&mut buf, 0); // no menu
     append_u16(&mut buf, 0); // default dialog class
     append_wide(&mut buf, title);
-    append_u16(&mut buf, 8); // Segoe UI 8 pt
+    append_u16(&mut buf, 7); // Segoe UI 7 pt
     append_wide(&mut buf, "Segoe UI");
 
     for item in items {
@@ -170,74 +170,74 @@ fn button(x: i16, y: i16, cx: i16, cy: i16, id: i32, text: &str, default: bool) 
 
 fn settings_template() -> DialogTemplate {
     let items = vec![
-        label(14, 20, 122, 12, "浅色模式开始时间"),
+        label(13, 10, 110, 12, "浅色模式开始时间"),
         DialogItem {
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
             ex_style: 0,
-            x: 146,
-            y: 17,
-            cx: 57,
+            x: 131,
+            y: 8,
+            cx: 51,
             cy: 16,
             id: IDC_LIGHT_PICKER as u16,
             class: DialogClass::Text("SysDateTimePick32"),
             text: "",
         },
-        label(14, 49, 122, 12, "深色模式开始时间"),
+        label(13, 27, 110, 12, "深色模式开始时间"),
         DialogItem {
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
             ex_style: 0,
-            x: 146,
-            y: 46,
-            cx: 57,
+            x: 131,
+            y: 24,
+            cx: 51,
             cy: 16,
             id: IDC_DARK_PICKER as u16,
             class: DialogClass::Text("SysDateTimePick32"),
             text: "",
         },
-        label(14, 72, 250, 10, "到点自动切换；两个时间相同则不切换。"),
+        label(13, 41, 185, 10, "到点自动切换；两个时间相同则不切换。"),
         DialogItem {
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX as u32,
             ex_style: 0,
-            x: 14,
-            y: 96,
-            cx: 240,
+            x: 13,
+            y: 54,
+            cx: 185,
             cy: 14,
             id: IDC_AUTOSTART as u16,
             class: DialogClass::Atom(CLASS_BUTTON),
             text: "开机自动启动（登录后常驻托盘）",
         },
-        button(130, 131, 80, 16, IDOK, "保存并生效", true),
-        button(218, 131, 50, 16, IDCANCEL, "取消", false),
+        button(66, 76, 72, 16, IDOK, "保存并生效", true),
+        button(145, 76, 45, 16, IDCANCEL, "取消", false),
     ];
-    build_dialog("MiniThemeSwitch 设置", 282, 162, &items)
+    build_dialog("MiniThemeSwitch 设置", 205, 101, &items)
 }
 
 fn about_template() -> DialogTemplate {
     let items = vec![
-        label(14, 12, 250, 16, "MiniThemeSwitch"),
+        label(14, 6, 250, 16, "MiniThemeSwitch"),
         label(
             14,
-            30,
+            24,
             250,
             12,
             concat!("版本 ", env!("CARGO_PKG_VERSION"), "（Rust 原生重写版）"),
         ),
         label(
             14,
-            48,
+            39,
             350,
             12,
             "Windows 浅色/深色自动切换工具：常驻托盘，按两个时间点切换系统主题。",
         ),
         label(
             14,
-            67,
+            54,
             250,
             12,
             "https://github.com/xfzzzzh/MiniThemeSwitch",
         ),
-        button(292, 63, 72, 16, IDC_OPEN_REPO, "打开仓库", false),
-        label(14, 92, 58, 12, "配置文件"),
+        button(292, 52, 72, 16, IDC_OPEN_REPO, "打开仓库", false),
+        label(14, 72, 58, 12, "配置文件"),
         DialogItem {
             style: WS_CHILD
                 | WS_VISIBLE
@@ -247,15 +247,15 @@ fn about_template() -> DialogTemplate {
                 | ES_AUTOHSCROLL as u32,
             ex_style: WS_EX_CLIENTEDGE,
             x: 76,
-            y: 89,
+            y: 69,
             cx: 210,
             cy: 14,
             id: IDC_CFG_PATH as u16,
             class: DialogClass::Atom(CLASS_EDIT),
             text: "",
         },
-        button(292, 88, 72, 16, IDC_OPEN_FOLDER, "打开文件夹", false),
-        label(14, 115, 58, 12, "日志文件"),
+        button(292, 68, 72, 16, IDC_OPEN_FOLDER, "打开文件夹", false),
+        label(14, 89, 58, 12, "日志文件"),
         DialogItem {
             style: WS_CHILD
                 | WS_VISIBLE
@@ -265,24 +265,24 @@ fn about_template() -> DialogTemplate {
                 | ES_AUTOHSCROLL as u32,
             ex_style: WS_EX_CLIENTEDGE,
             x: 76,
-            y: 112,
+            y: 86,
             cx: 210,
             cy: 14,
             id: IDC_LOG_PATH as u16,
             class: DialogClass::Atom(CLASS_EDIT),
             text: "",
         },
-        button(292, 111, 72, 16, IDC_OPEN_LOG, "打开日志", false),
+        button(292, 85, 72, 16, IDC_OPEN_LOG, "打开日志", false),
         label(
             14,
-            136,
+            104,
             350,
             12,
             "配置和日志都保存在 %APPDATA%\\MiniThemeSwitch 目录下。",
         ),
-        button(296, 176, 68, 16, IDOK, "确定", true),
+        button(296, 118, 68, 16, IDOK, "确定", true),
     ];
-    build_dialog("关于 MiniThemeSwitch", 380, 204, &items)
+    build_dialog("关于 MiniThemeSwitch", 380, 140, &items)
 }
 
 struct SettingsDlgState {
