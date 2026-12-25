@@ -1,30 +1,36 @@
 use std::cell::Cell;
 use std::fs;
-use std::mem::{size_of, zeroed};
+use std::mem::size_of;
 use std::ptr;
 use std::slice;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    DC_BRUSH, GetStockObject, HDC, InvalidateRect, SetBkColor, SetDCBrushColor, SetTextColor,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
-    DTM_GETSYSTEMTIME, DTM_SETFORMATW, DTM_SETSYSTEMTIME, DTS_TIMEFORMAT, DTS_UPDOWN,
-    ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx,
+    ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, SetWindowTheme,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DLGITEMTEMPLATE, DLGTEMPLATE, DS_CENTER, DS_MODALFRAME,
-    DS_SETFONT, DialogBoxIndirectParamW, ES_AUTOHSCROLL, ES_READONLY, GetDlgItem, IDCANCEL, IDOK,
+    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST,
+    DLGITEMTEMPLATE, DLGTEMPLATE, DS_CENTER, DS_MODALFRAME, DS_SETFONT, DialogBoxIndirectParamW,
+    ES_AUTOHSCROLL, ES_READONLY, EnumChildWindows, GetClassNameW, GetDlgItem, IDCANCEL, IDOK,
     MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MessageBoxW, SW_SHOWNORMAL,
-    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_INITDIALOG, WS_BORDER, WS_CAPTION,
-    WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLORDLG,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_INITDIALOG, WM_THEMECHANGED, WS_BORDER, WS_CAPTION,
+    WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 use crate::logging;
 use crate::settings::{Settings, config_path, folder_path};
 use crate::util::wide;
 
-const IDC_LIGHT_PICKER: i32 = 101;
-const IDC_DARK_PICKER: i32 = 102;
+const IDC_LIGHT_HOUR: i32 = 101;
+const IDC_LIGHT_MINUTE: i32 = 102;
+const IDC_DARK_HOUR: i32 = 103;
+const IDC_DARK_MINUTE: i32 = 104;
 const IDC_CFG_PATH: i32 = 201;
 const IDC_LOG_PATH: i32 = 202;
 const IDC_OPEN_FOLDER: i32 = 203;
@@ -35,8 +41,12 @@ const CLASS_BUTTON: u16 = 0x0080;
 const CLASS_STATIC: u16 = 0x0082;
 const CLASS_EDIT: u16 = 0x0081;
 
+const DARK_BG: u32 = 0x00202020;
+const DARK_TEXT: u32 = 0x00E6E6E6;
+
 thread_local! {
     static SETTINGS_DLG: Cell<usize> = const { Cell::new(0) };
+    static APPLYING_DIALOG_THEME: Cell<bool> = const { Cell::new(false) };
 }
 
 enum DialogClass<'a> {
@@ -166,36 +176,34 @@ fn button(x: i16, y: i16, cx: i16, cy: i16, id: i32, text: &str, default: bool) 
     }
 }
 
+fn time_combo(x: i16, y: i16, id: i32) -> DialogItem<'static> {
+    DialogItem {
+        style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST as u32,
+        ex_style: 0,
+        x,
+        y,
+        cx: 30,
+        cy: 80,
+        id: id as u16,
+        class: DialogClass::Text("ComboBox"),
+        text: "",
+    }
+}
+
 fn settings_template() -> DialogTemplate {
     let items = vec![
         label(10, 8, 86, 9, "浅色模式开始时间"),
-        DialogItem {
-            style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
-            ex_style: 0,
-            x: 102,
-            y: 6,
-            cx: 40,
-            cy: 12,
-            id: IDC_LIGHT_PICKER as u16,
-            class: DialogClass::Text("SysDateTimePick32"),
-            text: "",
-        },
+        time_combo(102, 6, IDC_LIGHT_HOUR),
+        label(132, 8, 4, 9, ":"),
+        time_combo(136, 6, IDC_LIGHT_MINUTE),
         label(10, 21, 86, 9, "深色模式开始时间"),
-        DialogItem {
-            style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
-            ex_style: 0,
-            x: 102,
-            y: 19,
-            cx: 40,
-            cy: 12,
-            id: IDC_DARK_PICKER as u16,
-            class: DialogClass::Text("SysDateTimePick32"),
-            text: "",
-        },
+        time_combo(102, 19, IDC_DARK_HOUR),
+        label(132, 21, 4, 9, ":"),
+        time_combo(136, 19, IDC_DARK_MINUTE),
         button(51, 35, 56, 12, IDOK, "保存并生效", true),
         button(113, 35, 35, 12, IDCANCEL, "取消", false),
     ];
-    build_dialog("MiniThemeSwitch 设置", 160, 56, &items)
+    build_dialog("MiniThemeSwitch 设置", 180, 56, &items)
 }
 
 fn about_template() -> DialogTemplate {
@@ -260,38 +268,106 @@ fn about_template() -> DialogTemplate {
 }
 
 struct SettingsDlgState {
-    light: HWND,
-    dark: HWND,
+    light_hour: HWND,
+    light_minute: HWND,
+    dark_hour: HWND,
+    dark_minute: HWND,
     original: Settings,
     result: Option<Settings>,
 }
 
-fn set_picker_time(hwnd: HWND, minutes: u16) {
-    let format = wide("HH:mm");
+fn fill_time_combo(hwnd: HWND, count: u16, selected: u16) {
+    for value in 0..count {
+        let text = wide(&format!("{value:02}"));
+        unsafe {
+            SendMessageW(hwnd, CB_ADDSTRING, 0, text.as_ptr() as isize);
+        }
+    }
     unsafe {
-        SendMessageW(hwnd, DTM_SETFORMATW, 0, format.as_ptr() as isize);
-        let mut st: windows_sys::Win32::Foundation::SYSTEMTIME = zeroed();
-        st.wYear = 2000;
-        st.wMonth = 1;
-        st.wDay = 1;
-        st.wHour = minutes / 60;
-        st.wMinute = minutes % 60;
-        SendMessageW(hwnd, DTM_SETSYSTEMTIME, 0, &st as *const _ as isize);
+        SendMessageW(hwnd, CB_SETCURSEL, selected as WPARAM, 0);
     }
 }
 
-fn picker_minutes(hwnd: HWND) -> Option<u16> {
-    let mut st: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { zeroed() };
-    let result = unsafe { SendMessageW(hwnd, DTM_GETSYSTEMTIME, 0, &mut st as *mut _ as isize) };
-    if result == 0 {
-        Some(st.wHour * 60 + st.wMinute)
-    } else {
-        None
-    }
+fn combo_value(hwnd: HWND) -> Option<u16> {
+    let index = unsafe { SendMessageW(hwnd, CB_GETCURSEL, 0, 0) };
+    (index >= 0).then_some(index as u16)
+}
+
+fn read_time(hour: HWND, minute: HWND) -> Option<u16> {
+    Some(combo_value(hour)? * 60 + combo_value(minute)?)
 }
 
 fn get_settings_state() -> *mut SettingsDlgState {
     SETTINGS_DLG.with(|c| c.get()) as *mut SettingsDlgState
+}
+
+fn is_dark_theme() -> bool {
+    crate::theme::read_current() == Some(false)
+}
+
+unsafe extern "system" fn style_dialog_child(hwnd: HWND, lparam: LPARAM) -> i32 {
+    let dark = lparam != 0;
+    crate::darkmode::allow_window(hwnd, dark);
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+    if len > 0 {
+        let name = String::from_utf16_lossy(&class[..len as usize]);
+        let theme = match (name.as_str(), dark) {
+            ("Button", true) => Some("DarkMode_Explorer"),
+            ("Button", false) => Some("Explorer"),
+            ("Edit" | "ComboBox", true) => Some("DarkMode_CFD"),
+            ("Edit" | "ComboBox", false) => Some("CFD"),
+            _ => None,
+        };
+        if let Some(theme) = theme {
+            let theme = wide(theme);
+            unsafe {
+                SetWindowTheme(hwnd, theme.as_ptr(), ptr::null());
+                SendMessageW(hwnd, WM_THEMECHANGED, 0, 0);
+            }
+        }
+    }
+    1
+}
+
+fn apply_dialog_theme(hwnd: HWND) {
+    if APPLYING_DIALOG_THEME.with(|c| c.replace(true)) {
+        return;
+    }
+    let dark = is_dark_theme();
+    crate::darkmode::set_dark_titlebar(hwnd, dark);
+    crate::darkmode::allow_window(hwnd, dark);
+    let theme = wide("DarkMode_Explorer");
+    let theme_light = wide("Explorer");
+    unsafe {
+        SetWindowTheme(
+            hwnd,
+            if dark {
+                theme.as_ptr()
+            } else {
+                theme_light.as_ptr()
+            },
+            ptr::null(),
+        );
+        EnumChildWindows(hwnd, Some(style_dialog_child), if dark { 1 } else { 0 });
+        InvalidateRect(hwnd, ptr::null(), 1);
+    }
+    APPLYING_DIALOG_THEME.with(|c| c.set(false));
+}
+
+fn dialog_control_color(msg: u32, wparam: WPARAM) -> LRESULT {
+    if !is_dark_theme() {
+        return 0;
+    }
+    let hdc = wparam as HDC;
+    unsafe {
+        SetBkColor(hdc, DARK_BG);
+        SetDCBrushColor(hdc, DARK_BG);
+        if msg != WM_CTLCOLORDLG {
+            SetTextColor(hdc, DARK_TEXT);
+        }
+        GetStockObject(DC_BRUSH) as LRESULT
+    }
 }
 
 unsafe extern "system" fn settings_dlg_proc(
@@ -305,19 +381,26 @@ unsafe extern "system" fn settings_dlg_proc(
             WM_INITDIALOG => {
                 SETTINGS_DLG.with(|c| c.set(lparam as usize));
                 let state = &mut *get_settings_state();
-                state.light = GetDlgItem(hwnd, IDC_LIGHT_PICKER);
-                state.dark = GetDlgItem(hwnd, IDC_DARK_PICKER);
-                set_picker_time(state.light, state.original.light);
-                set_picker_time(state.dark, state.original.dark);
+                let original = state.original;
+                state.light_hour = GetDlgItem(hwnd, IDC_LIGHT_HOUR);
+                state.light_minute = GetDlgItem(hwnd, IDC_LIGHT_MINUTE);
+                state.dark_hour = GetDlgItem(hwnd, IDC_DARK_HOUR);
+                state.dark_minute = GetDlgItem(hwnd, IDC_DARK_MINUTE);
+                fill_time_combo(state.light_hour, 24, original.light / 60);
+                fill_time_combo(state.light_minute, 60, original.light % 60);
+                fill_time_combo(state.dark_hour, 24, original.dark / 60);
+                fill_time_combo(state.dark_minute, 60, original.dark % 60);
+                apply_dialog_theme(hwnd);
                 1
             }
             WM_COMMAND => {
                 let id = (wparam & 0xFFFF) as i32;
                 if id == IDOK {
                     let state = &mut *get_settings_state();
-                    if let (Some(light), Some(dark)) =
-                        (picker_minutes(state.light), picker_minutes(state.dark))
-                    {
+                    if let (Some(light), Some(dark)) = (
+                        read_time(state.light_hour, state.light_minute),
+                        read_time(state.dark_hour, state.dark_minute),
+                    ) {
                         state.result = Some(Settings {
                             light,
                             dark,
@@ -333,6 +416,13 @@ unsafe extern "system" fn settings_dlg_proc(
                 } else {
                     0
                 }
+            }
+            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLORLISTBOX => {
+                dialog_control_color(msg, wparam)
+            }
+            WM_THEMECHANGED => {
+                apply_dialog_theme(hwnd);
+                0
             }
             WM_CLOSE => {
                 windows_sys::Win32::UI::WindowsAndMessaging::EndDialog(hwnd, 0);
@@ -356,8 +446,10 @@ pub fn init_common_controls() {
 pub fn show_settings(parent: HWND, current: Settings) -> Option<Settings> {
     let template = settings_template();
     let mut state = Box::new(SettingsDlgState {
-        light: ptr::null_mut(),
-        dark: ptr::null_mut(),
+        light_hour: ptr::null_mut(),
+        light_minute: ptr::null_mut(),
+        dark_hour: ptr::null_mut(),
+        dark_minute: ptr::null_mut(),
         original: current,
         result: None,
     });
@@ -477,6 +569,7 @@ unsafe extern "system" fn about_dlg_proc(
                 let log = logging::log_path();
                 set_dialog_text(hwnd, IDC_CFG_PATH, &cfg.to_string_lossy());
                 set_dialog_text(hwnd, IDC_LOG_PATH, &log.to_string_lossy());
+                apply_dialog_theme(hwnd);
                 1
             }
             WM_COMMAND => {
@@ -500,6 +593,13 @@ unsafe extern "system" fn about_dlg_proc(
                     }
                     _ => 0,
                 }
+            }
+            WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLORLISTBOX => {
+                dialog_control_color(msg, wparam)
+            }
+            WM_THEMECHANGED => {
+                apply_dialog_theme(hwnd);
+                0
             }
             WM_CLOSE => {
                 windows_sys::Win32::UI::WindowsAndMessaging::EndDialog(hwnd, 1);

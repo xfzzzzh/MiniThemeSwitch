@@ -215,8 +215,8 @@ impl App {
         self.add_menu_item(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, &state);
         self.add_menu_item(menu, MF_STRING | MF_GRAYED | MF_DISABLED, 0, &next_switch);
         unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
-        self.add_menu_item(menu, MF_STRING, IDM_LIGHT, "立即切换为浅色");
-        self.add_menu_item(menu, MF_STRING, IDM_DARK, "立即切换为深色");
+        self.add_menu_item(menu, MF_STRING, IDM_LIGHT, "临时切换为浅色");
+        self.add_menu_item(menu, MF_STRING, IDM_DARK, "临时切换为深色");
         unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null()) };
         let auto_switch_flags = if self.settings.paused {
             MF_STRING

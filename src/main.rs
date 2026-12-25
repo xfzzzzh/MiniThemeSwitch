@@ -2,6 +2,7 @@
 
 mod app;
 mod autostart;
+mod darkmode;
 mod dialogs;
 mod icons;
 mod logging;
@@ -72,6 +73,7 @@ fn main() {
     }
 
     dialogs::init_common_controls();
+    darkmode::init();
 
     let ok = app::run(settings, first_run, show_event);
     unsafe {

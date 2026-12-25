@@ -54,6 +54,7 @@ pub fn apply(light: bool) -> bool {
     }
 
     refresh();
+    crate::darkmode::refresh_menu_themes();
 
     // Secondary taskbars sometimes lag behind the first broadcast.
     thread::spawn(|| {
