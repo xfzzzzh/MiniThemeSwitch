@@ -63,14 +63,17 @@ if ($LASTEXITCODE -ne 0) { throw "windres failed" }
 
 $env:RUSTFLAGS = "-C dlltool=$wrapper -C link-self-contained=yes -C link-arg=$resourceObject"
 
+$exe = Join-Path $TargetDir "release\minithemeswitch-rs.exe"
 Push-Location $root
 try {
     # A custom link-arg makes rustc drop its implicit self-contained mode, so
     # request it explicitly to keep the MinGW CRT search paths.
+    # cargo doesn't know app.rc changed (it is linked via RUSTFLAGS), so
+    # discard this package's cached link outputs after every windres run.
+    & $cargo clean -p minithemeswitch-rs --release
     & $cargo build --release
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
-    $exe = Join-Path $TargetDir "release\minithemeswitch-rs.exe"
     $dist = Join-Path $root "dist"
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
     $out = Join-Path $dist "MiniThemeSwitch-v2.0.1.exe"

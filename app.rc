@@ -13,7 +13,7 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "xf969038976"
+            VALUE "CompanyName", "xfzzzzh"
             VALUE "FileDescription", "MiniThemeSwitch"
             VALUE "FileVersion", "2.0.1.0"
             VALUE "InternalName", "minithemeswitch-rs"
