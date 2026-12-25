@@ -192,14 +192,7 @@ impl App {
 
     fn state_text(&self) -> String {
         let current = theme::read_current();
-        let mut text = format!("当前：{}", mode_name(current));
-        if !self.settings.paused
-            && self.manual_active
-            && Local::now().naive_local() < self.manual_until
-        {
-            text.push_str("（手动切换，到点恢复自动）");
-        }
-        text
+        format!("当前：{}", mode_name(current))
     }
 
     fn add_menu_item(&self, menu: *mut core::ffi::c_void, flags: u32, id: u32, text: &str) {

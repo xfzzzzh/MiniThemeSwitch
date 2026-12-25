@@ -7,16 +7,16 @@ use std::slice;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
-    DTM_GETSYSTEMTIME, DTM_SETFORMATW, DTM_SETSYSTEMTIME, DTN_DATETIMECHANGE, DTS_TIMEFORMAT,
-    DTS_UPDOWN, ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, NMHDR,
+    DTM_GETSYSTEMTIME, DTM_SETFORMATW, DTM_SETSYSTEMTIME, DTS_TIMEFORMAT, DTS_UPDOWN,
+    ICC_DATE_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx,
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_DEFPUSHBUTTON, BS_PUSHBUTTON, DLGITEMTEMPLATE, DLGTEMPLATE, DS_CENTER, DS_MODALFRAME,
     DS_SETFONT, DialogBoxIndirectParamW, ES_AUTOHSCROLL, ES_READONLY, GetDlgItem, IDCANCEL, IDOK,
     MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MessageBoxW, SW_SHOWNORMAL,
-    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_INITDIALOG, WM_NOTIFY, WS_BORDER,
-    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_INITDIALOG, WS_BORDER, WS_CAPTION,
+    WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 
 use crate::logging;
@@ -25,7 +25,6 @@ use crate::util::wide;
 
 const IDC_LIGHT_PICKER: i32 = 101;
 const IDC_DARK_PICKER: i32 = 102;
-const IDC_NEXT_SWITCH: i32 = 104;
 const IDC_CFG_PATH: i32 = 201;
 const IDC_LOG_PATH: i32 = 202;
 const IDC_OPEN_FOLDER: i32 = 203;
@@ -104,7 +103,7 @@ fn build_dialog(title: &str, width: i16, height: i16, items: &[DialogItem]) -> D
     append_u16(&mut buf, 0); // no menu
     append_u16(&mut buf, 0); // default dialog class
     append_wide(&mut buf, title);
-    append_u16(&mut buf, 7); // Segoe UI 7 pt
+    append_u16(&mut buf, 9); // Segoe UI 9 pt (Windows standard UI font)
     append_wide(&mut buf, "Segoe UI");
 
     for item in items {
@@ -169,67 +168,50 @@ fn button(x: i16, y: i16, cx: i16, cy: i16, id: i32, text: &str, default: bool) 
 
 fn settings_template() -> DialogTemplate {
     let items = vec![
-        label(13, 10, 110, 12, "浅色模式开始时间"),
+        label(10, 8, 86, 9, "浅色模式开始时间"),
         DialogItem {
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
             ex_style: 0,
-            x: 131,
-            y: 8,
-            cx: 51,
-            cy: 16,
+            x: 102,
+            y: 6,
+            cx: 40,
+            cy: 12,
             id: IDC_LIGHT_PICKER as u16,
             class: DialogClass::Text("SysDateTimePick32"),
             text: "",
         },
-        label(13, 27, 110, 12, "深色模式开始时间"),
+        label(10, 21, 86, 9, "深色模式开始时间"),
         DialogItem {
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_UPDOWN | DTS_TIMEFORMAT,
             ex_style: 0,
-            x: 131,
-            y: 24,
-            cx: 51,
-            cy: 16,
+            x: 102,
+            y: 19,
+            cx: 40,
+            cy: 12,
             id: IDC_DARK_PICKER as u16,
             class: DialogClass::Text("SysDateTimePick32"),
             text: "",
         },
-        DialogItem {
-            style: WS_CHILD | WS_VISIBLE,
-            ex_style: 0,
-            x: 13,
-            y: 41,
-            cx: 185,
-            cy: 10,
-            id: IDC_NEXT_SWITCH as u16,
-            class: DialogClass::Atom(CLASS_STATIC),
-            text: "",
-        },
-        button(66, 58, 72, 16, IDOK, "保存并生效", true),
-        button(145, 58, 45, 16, IDCANCEL, "取消", false),
+        button(51, 35, 56, 12, IDOK, "保存并生效", true),
+        button(113, 35, 35, 12, IDCANCEL, "取消", false),
     ];
-    build_dialog("MiniThemeSwitch 设置", 205, 84, &items)
+    build_dialog("MiniThemeSwitch 设置", 160, 56, &items)
 }
 
 fn about_template() -> DialogTemplate {
     let items = vec![
-        label(14, 6, 250, 16, "MiniThemeSwitch"),
-        label(14, 24, 250, 12, concat!("版本 ", env!("CARGO_PKG_VERSION"))),
+        label(11, 5, 194, 12, "MiniThemeSwitch"),
+        label(11, 19, 194, 9, concat!("版本 ", env!("CARGO_PKG_VERSION"))),
         label(
-            14,
-            39,
-            350,
-            12,
+            11,
+            30,
+            272,
+            9,
             "Windows 浅色/深色自动切换工具：常驻托盘，按两个时间点切换系统主题。",
         ),
-        label(
-            14,
-            54,
-            250,
-            12,
-            "https://github.com/xfzzzzh/MiniThemeSwitch",
-        ),
-        button(292, 52, 72, 16, IDC_OPEN_REPO, "打开仓库", false),
-        label(14, 72, 58, 12, "配置文件"),
+        label(11, 42, 194, 9, "https://github.com/xfzzzzh/MiniThemeSwitch"),
+        button(294, 40, 56, 12, IDC_OPEN_REPO, "打开仓库", false),
+        label(11, 56, 45, 9, "配置文件"),
         DialogItem {
             style: WS_CHILD
                 | WS_VISIBLE
@@ -238,16 +220,16 @@ fn about_template() -> DialogTemplate {
                 | ES_READONLY as u32
                 | ES_AUTOHSCROLL as u32,
             ex_style: WS_EX_CLIENTEDGE,
-            x: 76,
-            y: 69,
-            cx: 210,
-            cy: 14,
+            x: 59,
+            y: 54,
+            cx: 230,
+            cy: 11,
             id: IDC_CFG_PATH as u16,
             class: DialogClass::Atom(CLASS_EDIT),
             text: "",
         },
-        button(292, 68, 72, 16, IDC_OPEN_FOLDER, "打开文件夹", false),
-        label(14, 89, 58, 12, "日志文件"),
+        button(294, 53, 56, 12, IDC_OPEN_FOLDER, "打开文件夹", false),
+        label(11, 69, 45, 9, "日志文件"),
         DialogItem {
             style: WS_CHILD
                 | WS_VISIBLE
@@ -256,31 +238,30 @@ fn about_template() -> DialogTemplate {
                 | ES_READONLY as u32
                 | ES_AUTOHSCROLL as u32,
             ex_style: WS_EX_CLIENTEDGE,
-            x: 76,
-            y: 86,
-            cx: 210,
-            cy: 14,
+            x: 59,
+            y: 67,
+            cx: 230,
+            cy: 11,
             id: IDC_LOG_PATH as u16,
             class: DialogClass::Atom(CLASS_EDIT),
             text: "",
         },
-        button(292, 85, 72, 16, IDC_OPEN_LOG, "打开日志", false),
+        button(294, 66, 56, 12, IDC_OPEN_LOG, "打开日志", false),
         label(
-            14,
-            104,
-            350,
-            12,
+            11,
+            81,
+            272,
+            9,
             "配置和日志都保存在 %APPDATA%\\MiniThemeSwitch 目录下。",
         ),
-        button(296, 118, 68, 16, IDOK, "确定", true),
+        button(297, 92, 53, 12, IDOK, "确定", true),
     ];
-    build_dialog("关于 MiniThemeSwitch", 380, 140, &items)
+    build_dialog("关于 MiniThemeSwitch", 363, 109, &items)
 }
 
 struct SettingsDlgState {
     light: HWND,
     dark: HWND,
-    preview: HWND,
     original: Settings,
     result: Option<Settings>,
 }
@@ -313,17 +294,6 @@ fn get_settings_state() -> *mut SettingsDlgState {
     SETTINGS_DLG.with(|c| c.get()) as *mut SettingsDlgState
 }
 
-fn update_next_switch_preview(state: &SettingsDlgState) {
-    let mut preview = state.original;
-    preview.light = picker_minutes(state.light).unwrap_or(state.original.light);
-    preview.dark = picker_minutes(state.dark).unwrap_or(state.original.dark);
-    let text = preview.next_switch_text(Settings::now());
-    let text_w = wide(&text);
-    unsafe {
-        SetWindowTextW(state.preview, text_w.as_ptr());
-    }
-}
-
 unsafe extern "system" fn settings_dlg_proc(
     hwnd: HWND,
     msg: u32,
@@ -337,10 +307,8 @@ unsafe extern "system" fn settings_dlg_proc(
                 let state = &mut *get_settings_state();
                 state.light = GetDlgItem(hwnd, IDC_LIGHT_PICKER);
                 state.dark = GetDlgItem(hwnd, IDC_DARK_PICKER);
-                state.preview = GetDlgItem(hwnd, IDC_NEXT_SWITCH);
                 set_picker_time(state.light, state.original.light);
                 set_picker_time(state.dark, state.original.dark);
-                update_next_switch_preview(state);
                 1
             }
             WM_COMMAND => {
@@ -366,13 +334,6 @@ unsafe extern "system" fn settings_dlg_proc(
                     0
                 }
             }
-            WM_NOTIFY => {
-                let header = lparam as *const NMHDR;
-                if !header.is_null() && (*header).code == DTN_DATETIMECHANGE {
-                    update_next_switch_preview(&*get_settings_state());
-                }
-                0
-            }
             WM_CLOSE => {
                 windows_sys::Win32::UI::WindowsAndMessaging::EndDialog(hwnd, 0);
                 1
@@ -397,7 +358,6 @@ pub fn show_settings(parent: HWND, current: Settings) -> Option<Settings> {
     let mut state = Box::new(SettingsDlgState {
         light: ptr::null_mut(),
         dark: ptr::null_mut(),
-        preview: ptr::null_mut(),
         original: current,
         result: None,
     });
