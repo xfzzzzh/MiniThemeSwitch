@@ -1,6 +1,6 @@
 [package]
 name = "minithemeswitch-rs"
-version = "2.0.1"
+version = "2.0.2"
 edition = "2024"
 description = "Rust native Win32 rewrite of MiniThemeSwitch"
 
