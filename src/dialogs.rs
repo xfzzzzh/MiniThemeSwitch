@@ -1,12 +1,13 @@
 use std::cell::Cell;
 use std::fs;
-use std::mem::size_of;
+use std::mem::{size_of, zeroed};
 use std::ptr;
 use std::slice;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    DC_BRUSH, GetStockObject, HDC, InvalidateRect, SetBkColor, SetDCBrushColor, SetTextColor,
+    DC_BRUSH, FillRect, GetStockObject, HDC, InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
+    RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow, SetBkColor, SetDCBrushColor, SetTextColor,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Controls::{
@@ -16,11 +17,12 @@ use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST,
     DLGITEMTEMPLATE, DLGTEMPLATE, DS_CENTER, DS_MODALFRAME, DS_SETFONT, DialogBoxIndirectParamW,
-    ES_AUTOHSCROLL, ES_READONLY, EnumChildWindows, GetClassNameW, GetDlgItem, IDCANCEL, IDOK,
-    MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MessageBoxW, SW_SHOWNORMAL,
-    SendMessageW, SetWindowTextW, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLORDLG,
-    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_INITDIALOG, WM_THEMECHANGED, WS_BORDER, WS_CAPTION,
-    WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    ES_AUTOHSCROLL, ES_READONLY, EnumChildWindows, GetClassNameW, GetClientRect, GetDlgItem,
+    IDCANCEL, IDOK, MB_DEFBUTTON1, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MessageBoxW,
+    PostMessageW, SW_SHOWNORMAL, SendMessageW, SetWindowTextW, WM_APP, WM_CLOSE, WM_COMMAND,
+    WM_CTLCOLORBTN, WM_CTLCOLORDLG, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_ERASEBKGND,
+    WM_INITDIALOG, WM_THEMECHANGED, WS_BORDER, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP,
+    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 use crate::logging;
@@ -43,6 +45,7 @@ const CLASS_EDIT: u16 = 0x0081;
 
 const DARK_BG: u32 = 0x00202020;
 const DARK_TEXT: u32 = 0x00E6E6E6;
+const WM_APP_UNCLOAK: u32 = WM_APP + 50;
 
 thread_local! {
     static SETTINGS_DLG: Cell<usize> = const { Cell::new(0) };
@@ -370,6 +373,41 @@ fn dialog_control_color(msg: u32, wparam: WPARAM) -> LRESULT {
     }
 }
 
+fn dialog_erase_background(hwnd: HWND, wparam: WPARAM) -> LRESULT {
+    if !is_dark_theme() {
+        return 0;
+    }
+    let hdc = wparam as HDC;
+    unsafe {
+        let mut rect: windows_sys::Win32::Foundation::RECT = zeroed();
+        GetClientRect(hwnd, &mut rect);
+        SetDCBrushColor(hdc, DARK_BG);
+        FillRect(hdc, &rect, GetStockObject(DC_BRUSH));
+    }
+    1
+}
+
+fn cloak_until_painted(hwnd: HWND) {
+    if is_dark_theme() {
+        crate::darkmode::set_cloaked(hwnd, true);
+        unsafe {
+            PostMessageW(hwnd, WM_APP_UNCLOAK, 0, 0);
+        }
+    }
+}
+
+fn uncloak_dialog(hwnd: HWND) {
+    unsafe {
+        RedrawWindow(
+            hwnd,
+            ptr::null(),
+            ptr::null_mut(),
+            RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_UPDATENOW | RDW_ERASE,
+        );
+    }
+    crate::darkmode::set_cloaked(hwnd, false);
+}
+
 unsafe extern "system" fn settings_dlg_proc(
     hwnd: HWND,
     msg: u32,
@@ -391,6 +429,7 @@ unsafe extern "system" fn settings_dlg_proc(
                 fill_time_combo(state.dark_hour, 24, original.dark / 60);
                 fill_time_combo(state.dark_minute, 60, original.dark % 60);
                 apply_dialog_theme(hwnd);
+                cloak_until_painted(hwnd);
                 1
             }
             WM_COMMAND => {
@@ -422,6 +461,11 @@ unsafe extern "system" fn settings_dlg_proc(
             }
             WM_THEMECHANGED => {
                 apply_dialog_theme(hwnd);
+                0
+            }
+            WM_ERASEBKGND => dialog_erase_background(hwnd, wparam),
+            WM_APP_UNCLOAK => {
+                uncloak_dialog(hwnd);
                 0
             }
             WM_CLOSE => {
@@ -570,6 +614,7 @@ unsafe extern "system" fn about_dlg_proc(
                 set_dialog_text(hwnd, IDC_CFG_PATH, &cfg.to_string_lossy());
                 set_dialog_text(hwnd, IDC_LOG_PATH, &log.to_string_lossy());
                 apply_dialog_theme(hwnd);
+                cloak_until_painted(hwnd);
                 1
             }
             WM_COMMAND => {
@@ -599,6 +644,11 @@ unsafe extern "system" fn about_dlg_proc(
             }
             WM_THEMECHANGED => {
                 apply_dialog_theme(hwnd);
+                0
+            }
+            WM_ERASEBKGND => dialog_erase_background(hwnd, wparam),
+            WM_APP_UNCLOAK => {
+                uncloak_dialog(hwnd);
                 0
             }
             WM_CLOSE => {

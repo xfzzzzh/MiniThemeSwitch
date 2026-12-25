@@ -76,7 +76,7 @@ try {
 
     $dist = Join-Path $root "dist"
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
-    $out = Join-Path $dist "MiniThemeSwitch-v2.0.4.exe"
+    $out = Join-Path $dist "MiniThemeSwitch-v2.0.5.exe"
     Copy-Item -LiteralPath $exe -Destination $out -Force
     Write-Host "Built: $out"
 } finally {

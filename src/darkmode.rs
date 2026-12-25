@@ -3,7 +3,9 @@ use std::mem::size_of;
 use std::sync::OnceLock;
 
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows_sys::Win32::Graphics::Dwm::{
+    DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
 use crate::util::wide;
@@ -69,6 +71,18 @@ pub fn set_dark_titlebar(hwnd: HWND, dark: bool) {
         if result >= 0 {
             break;
         }
+    }
+}
+
+pub fn set_cloaked(hwnd: HWND, cloaked: bool) {
+    let value = i32::from(cloaked);
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK as u32,
+            &value as *const i32 as *const c_void,
+            size_of::<i32>() as u32,
+        );
     }
 }
 
